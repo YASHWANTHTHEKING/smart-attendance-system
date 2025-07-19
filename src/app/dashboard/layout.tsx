@@ -24,7 +24,6 @@ import {
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Toaster } from "@/components/ui/toaster";
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -70,13 +69,13 @@ export default function DashboardLayout({
         <SidebarFooter>
           <div className="flex items-center gap-2">
             <Avatar className="h-8 w-8">
-              <AvatarImage src="https://placehold.co/40x40.png" alt="Teacher" data-ai-hint="person" />
-              <AvatarFallback>T</AvatarFallback>
+              <AvatarImage src="https://placehold.co/40x40.png" alt="User" data-ai-hint="person" />
+              <AvatarFallback>U</AvatarFallback>
             </Avatar>
             <div className="flex flex-col text-sm">
-              <span className="font-semibold">Teacher Name</span>
+              <span className="font-semibold">User Account</span>
               <span className="text-xs text-muted-foreground">
-                teacher@school.edu
+                user@example.com
               </span>
             </div>
           </div>

@@ -240,7 +240,7 @@ export default function AttendancePage() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>All Enrolled Students</CardTitle>
+            <CardTitle>Enrolled Students</CardTitle>
              <p className="text-sm text-muted-foreground">A list of all students in the system.</p>
           </CardHeader>
           <CardContent>
