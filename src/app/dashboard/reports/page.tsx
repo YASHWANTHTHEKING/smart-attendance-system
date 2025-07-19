@@ -31,8 +31,16 @@ export default function ReportsPage() {
   }, [students]);
 
   const getClassName = React.useCallback((classPeriodId: string) => {
+    // In the new system, classPeriodId may just be a default value.
+    // Let's check against actual classes first.
     const classInfo = classes.find(c => c.id === classPeriodId);
-    return classInfo ? classInfo.name : "N/A";
+    if (classInfo) {
+        return classInfo.name;
+    }
+    // If no specific class is found (e.g., using the default), we can display a generic label.
+    // Or, since we've decoupled from classes, we can decide not to show it.
+    // For now, let's return a placeholder if no match is found.
+    return "General";
   }, [classes]);
 
   const enrichedAttendance = React.useMemo(() => {
@@ -42,6 +50,8 @@ export default function ReportsPage() {
         ...record,
         studentName: student?.name || 'Unknown Student',
         studentPhoto: student?.photoDataUrl,
+        studentDept: student?.department,
+        studentYear: student?.year,
         className: getClassName(record.classPeriodId),
         formattedDate: format(new Date(record.date), 'PPP'),
       };
@@ -51,14 +61,15 @@ export default function ReportsPage() {
   const handleDownloadCSV = () => {
     if (!enrichedAttendance.length) return;
 
-    const headers = ['Student Name', 'Date', 'Class', 'Status'];
+    const headers = ['Student Name', 'Department', 'Year', 'Date', 'Status'];
     const csvContent = [
       headers.join(','),
       ...enrichedAttendance.map(record => 
         [
           `"${record.studentName}"`,
+          record.studentDept,
+          record.studentYear,
           record.formattedDate,
-          record.className,
           record.status
         ].join(',')
       )
@@ -66,9 +77,7 @@ export default function ReportsPage() {
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
-    if (link.href) {
-      link.href = URL.createObjectURL(blob);
-    }
+    link.href = URL.createObjectURL(blob);
     link.style.visibility = 'hidden';
     link.download = `attendance-report-${format(new Date(), 'yyyy-MM-dd')}.csv`;
     
@@ -100,8 +109,9 @@ export default function ReportsPage() {
                 <TableRow>
                   <TableHead className="w-[80px]">Photo</TableHead>
                   <TableHead>Student</TableHead>
+                  <TableHead>Department</TableHead>
+                  <TableHead>Year</TableHead>
                   <TableHead>Date</TableHead>
-                  <TableHead>Class</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
               </TableHeader>
@@ -112,12 +122,13 @@ export default function ReportsPage() {
                     <TableCell><Skeleton className="h-4 w-[150px]" /></TableCell>
                     <TableCell><Skeleton className="h-4 w-[120px]" /></TableCell>
                     <TableCell><Skeleton className="h-4 w-[100px]" /></TableCell>
+                    <TableCell><Skeleton className="h-4 w-[120px]" /></TableCell>
                     <TableCell><Skeleton className="h-6 w-[80px]" /></TableCell>
                   </TableRow>
                 ))}
                 {isDataLoaded && enrichedAttendance.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={5} className="h-24 text-center">
+                    <TableCell colSpan={6} className="h-24 text-center">
                       No attendance records found. Start by taking attendance.
                     </TableCell>
                   </TableRow>
@@ -138,8 +149,9 @@ export default function ReportsPage() {
                       )}
                     </TableCell>
                     <TableCell className="font-medium">{record.studentName}</TableCell>
+                    <TableCell>{record.studentDept}</TableCell>
+                    <TableCell>{record.studentYear}</TableCell>
                     <TableCell>{record.formattedDate}</TableCell>
-                    <TableCell>{record.className}</TableCell>
                     <TableCell>
                       <Badge variant={record.status === 'present' ? 'default' : 'destructive'} 
                              className={record.status === 'present' ? 'bg-green-500' : ''}>
