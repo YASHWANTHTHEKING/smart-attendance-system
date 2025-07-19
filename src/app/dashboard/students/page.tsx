@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { PlusCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { EnrollStudentForm } from "@/components/enroll-student-form";
-import { useStudents, useClassPeriods } from "@/hooks/use-store";
+import { useStudents } from "@/hooks/use-store";
 import {
   Table,
   TableBody,
@@ -16,15 +16,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
 
 export default function StudentsPage() {
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
-  const { students, isLoaded: studentsLoaded } = useStudents();
-  const { getClassById, isLoaded: classesLoaded } = useClassPeriods();
-
-  const isLoaded = studentsLoaded && classesLoaded;
+  const { students, isLoaded } = useStudents();
 
   return (
     <>
@@ -54,8 +51,8 @@ export default function StudentsPage() {
             <TableRow>
               <TableHead className="w-[80px]">Photo</TableHead>
               <TableHead>Name</TableHead>
-              <TableHead>Roll Number</TableHead>
-              <TableHead>Class</TableHead>
+              <TableHead>Department</TableHead>
+              <TableHead>Year</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -63,8 +60,8 @@ export default function StudentsPage() {
               <TableRow key={i}>
                 <TableCell><Skeleton className="h-10 w-10 rounded-full" /></TableCell>
                 <TableCell><Skeleton className="h-4 w-[150px]" /></TableCell>
+                <TableCell><Skeleton className="h-4 w-[120px]" /></TableCell>
                 <TableCell><Skeleton className="h-4 w-[80px]" /></TableCell>
-                <TableCell><Skeleton className="h-4 w-[100px]" /></TableCell>
               </TableRow>
             ))}
             {isLoaded && students.length === 0 && (
@@ -75,7 +72,6 @@ export default function StudentsPage() {
               </TableRow>
             )}
             {isLoaded && students.map((student) => {
-              const studentClass = getClassById(student.classPeriodId);
               return (
                 <TableRow key={student.id}>
                   <TableCell>
@@ -88,10 +84,10 @@ export default function StudentsPage() {
                     />
                   </TableCell>
                   <TableCell className="font-medium">{student.name}</TableCell>
-                  <TableCell>{student.rollNumber}</TableCell>
                   <TableCell>
-                    {studentClass ? <Badge variant="outline">{studentClass.name}</Badge> : 'N/A'}
+                    <Badge variant="outline">{student.department}</Badge>
                   </TableCell>
+                  <TableCell>{student.year}</TableCell>
                 </TableRow>
               );
             })}

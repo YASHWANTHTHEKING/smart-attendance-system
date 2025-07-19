@@ -14,29 +14,21 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { useClassPeriods, useStudents } from "@/hooks/use-store";
+import { useStudents } from "@/hooks/use-store";
 import { useToast } from "@/hooks/use-toast";
-import { Camera, Loader2, User, RefreshCcw } from "lucide-react";
-import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { Camera, Loader2, RefreshCcw } from "lucide-react";
+import { Alert, AlertTitle } from "@/components/ui/alert";
 import Image from "next/image";
 
 const formSchema = z.object({
   name: z.string().min(2, "Student name must be at least 2 characters."),
-  rollNumber: z.string().min(1, "Roll number is required."),
-  classPeriodId: z.string({ required_error: "Please select a class." }),
+  department: z.string().min(2, "Department is required."),
+  year: z.string().min(1, "Year is required."),
   photoDataUrl: z.string().min(1, "A photo is required."),
 });
 
 export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
   const { addStudent } = useStudents();
-  const { classes, isLoaded } = useClassPeriods();
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [hasCameraPermission, setHasCameraPermission] = React.useState<boolean | null>(null);
@@ -49,7 +41,8 @@ export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
     resolver: zodResolver(formSchema),
     defaultValues: {
       name: "",
-      rollNumber: "",
+      department: "",
+      year: "",
       photoDataUrl: "",
     },
   });
@@ -201,12 +194,12 @@ export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
           />
           <FormField
             control={form.control}
-            name="rollNumber"
+            name="department"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Roll Number</FormLabel>
+                <FormLabel>Department</FormLabel>
                 <FormControl>
-                  <Input placeholder="e.g., A-101" {...field} />
+                  <Input placeholder="e.g., Computer Science" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -214,30 +207,13 @@ export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
           />
           <FormField
             control={form.control}
-            name="classPeriodId"
+            name="year"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Class</FormLabel>
-                <Select onValueChange={field.onChange} defaultValue={field.value}>
-                  <FormControl>
-                    <SelectTrigger disabled={!isLoaded}>
-                      <SelectValue placeholder="Select a class to assign" />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    {isLoaded && classes.length > 0 ? (
-                      classes.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))
-                    ) : (
-                      <SelectItem value="loading" disabled>
-                        {isLoaded ? "No classes available" : "Loading classes..."}
-                      </SelectItem>
-                    )}
-                  </SelectContent>
-                </Select>
+                <FormLabel>Year</FormLabel>
+                <FormControl>
+                  <Input placeholder="e.g., 2nd Year" {...field} />
+                </FormControl>
                 <FormMessage />
               </FormItem>
             )}

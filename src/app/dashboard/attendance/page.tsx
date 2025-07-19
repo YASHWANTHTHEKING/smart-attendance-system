@@ -39,40 +39,41 @@ export default function AttendancePage() {
 
   React.useEffect(() => {
     async function getCameraPermission() {
-      if (!selectedClassId) return;
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-        setHasCameraPermission(true);
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
+      // Camera permission is now requested as soon as the page loads, if not already granted.
+      if (hasCameraPermission === null) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+          setHasCameraPermission(true);
+          if (videoRef.current) {
+            videoRef.current.srcObject = stream;
+          }
+        } catch (error) {
+          console.error('Error accessing camera:', error);
+          setHasCameraPermission(false);
+          toast({
+            variant: 'destructive',
+            title: 'Camera Access Denied',
+            description: 'Please enable camera permissions in your browser settings.',
+          });
         }
-      } catch (error) {
-        console.error('Error accessing camera:', error);
-        setHasCameraPermission(false);
-        toast({
-          variant: 'destructive',
-          title: 'Camera Access Denied',
-          description: 'Please enable camera permissions in your browser settings.',
-        });
       }
     }
     getCameraPermission();
 
     return () => {
-      // Cleanup: stop video stream when component unmounts or class changes
+      // Cleanup: stop video stream when component unmounts
       if (videoRef.current && videoRef.current.srcObject) {
         const stream = videoRef.current.srcObject as MediaStream;
         stream.getTracks().forEach(track => track.stop());
       }
     };
-  }, [selectedClassId, toast]);
+  }, [hasCameraPermission, toast]);
 
-  const studentsInClass = React.useMemo(() => {
-    if (!selectedClassId) return [];
-    return students.filter(s => s.classPeriodId === selectedClassId);
-  }, [selectedClassId, students]);
-  
+  const allStudents = useStudents().students;
+
   const attendanceForToday = React.useMemo(() => {
+    // Note: We need a way to filter attendance if needed. For now, it gets all records for the day.
+    // This part might need refactoring depending on future requirements (e.g., showing attendance for a specific class).
     if (!selectedClassId) return [];
     return getAttendanceByClassAndDate(selectedClassId, today);
   }, [selectedClassId, today, getAttendanceByClassAndDate]);
@@ -96,7 +97,7 @@ export default function AttendancePage() {
     try {
       const result = await recognizeStudent({
         capturedImageDataUri,
-        students: studentsInClass,
+        students: allStudents, // We check against all students now
       });
 
       if (result.studentIds && result.studentIds.length > 0) {
@@ -127,11 +128,12 @@ export default function AttendancePage() {
   };
 
   const handleMarkAttendance = (studentId: string, status: 'present' | 'absent') => {
-    if (!selectedClassId) return;
+    // We are using a placeholder classId. This might need to be adjusted based on your logic.
+    const classIdForRecord = selectedClassId ?? 'default-class';
 
     addAttendanceRecord({
       studentId: studentId,
-      classPeriodId: selectedClassId,
+      classPeriodId: classIdForRecord,
       date: today,
       status,
     });
@@ -157,7 +159,7 @@ export default function AttendancePage() {
     <>
       <PageHeader
         title="Take Attendance"
-        description="Select a class, use the camera to recognize students, and mark their attendance."
+        description="Use the camera to recognize students and mark their attendance."
       />
       <div className="grid gap-8 lg:grid-cols-2">
         <Card>
@@ -165,21 +167,7 @@ export default function AttendancePage() {
             <CardTitle>Attendance Camera</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Select onValueChange={(value) => { setSelectedClassId(value); setRecognizedStudents([]); }} disabled={!classesLoaded || !studentsLoaded}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select a class..." />
-              </SelectTrigger>
-              <SelectContent>
-                {classesLoaded && classes.length > 0 ? (
-                  classes.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)
-                ) : (
-                  <SelectItem value="loading" disabled>Loading classes...</SelectItem>
-                )}
-              </SelectContent>
-            </Select>
-
-            {selectedClassId && (
-              <div className="relative">
+             <div className="relative">
                 <video ref={videoRef} className="w-full aspect-video rounded-md bg-muted" autoPlay muted playsInline />
                 <canvas ref={canvasRef} className="hidden" />
                  {hasCameraPermission === false && (
@@ -193,9 +181,8 @@ export default function AttendancePage() {
                     </div>
                  )}
               </div>
-            )}
             
-            <Button onClick={handleRecognize} disabled={!selectedClassId || !hasCameraPermission || isRecognizing} className="w-full">
+            <Button onClick={handleRecognize} disabled={!hasCameraPermission || isRecognizing || !studentsLoaded} className="w-full">
               {isRecognizing ? <Loader2 className="animate-spin" /> : <Camera />}
               <span>{isRecognizing ? 'Recognizing...' : 'Recognize Students'}</span>
             </Button>
@@ -215,7 +202,7 @@ export default function AttendancePage() {
                                     <Image src={student.photoDataUrl} alt={student.name} width={40} height={40} className="rounded-full" />
                                     <div>
                                         <p className="font-bold">{student.name}</p>
-                                        <p className="text-sm text-muted-foreground">Roll: {student.rollNumber}</p>
+                                        <p className="text-sm text-muted-foreground">{student.department} - {student.year}</p>
                                     </div>
                                 </div>
                                 <div className="flex gap-2">
@@ -236,36 +223,26 @@ export default function AttendancePage() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Class Roster & Status</CardTitle>
-             <p className="text-sm text-muted-foreground">Attendance for {format(new Date(), 'MMMM d, yyyy')}</p>
+            <CardTitle>All Enrolled Students</CardTitle>
+             <p className="text-sm text-muted-foreground">A list of all students in the system.</p>
           </CardHeader>
           <CardContent>
-            {!selectedClassId && (
-              <div className="flex flex-col items-center justify-center text-center py-16 border-2 border-dashed rounded-lg">
-                <User className="h-12 w-12 text-muted-foreground" />
-                <h3 className="text-lg font-medium mt-4">Select a class</h3>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Choose a class to see the student roster and today's attendance status.
-                </p>
-              </div>
-            )}
-            {selectedClassId && (
-              <div className="space-y-3">
-                {studentsInClass.length > 0 ? studentsInClass.map(student => (
+            {!studentsLoaded && <p>Loading students...</p>}
+            {studentsLoaded && (
+              <div className="space-y-3 max-h-[60vh] overflow-y-auto">
+                {allStudents.length > 0 ? allStudents.map(student => (
                   <div key={student.id} className="flex items-center justify-between p-2 rounded-md border">
                     <div className="flex items-center gap-3">
                       <Image src={student.photoDataUrl} alt={student.name} width={40} height={40} className="rounded-full" />
                       <div>
                         <p className="font-medium">{student.name}</p>
-                        <p className="text-xs text-muted-foreground">Roll: {student.rollNumber}</p>
+                        <p className="text-xs text-muted-foreground">{student.department} - {student.year}</p>
                       </div>
                     </div>
-                    {getStudentStatus(student.id) === 'present' && <Badge variant="default" className="bg-green-500 hover:bg-green-600">Present</Badge>}
-                    {getStudentStatus(student.id) === 'absent' && <Badge variant="destructive">Absent</Badge>}
-                    {!getStudentStatus(student.id) && <Badge variant="secondary">Pending</Badge>}
+                    {/* The attendance status display logic needs to be revisited as it was tied to a selected class */}
                   </div>
                 )) : (
-                    <p className="text-muted-foreground text-center py-4">No students enrolled in this class.</p>
+                    <p className="text-muted-foreground text-center py-4">No students enrolled in the system.</p>
                 )}
               </div>
             )}

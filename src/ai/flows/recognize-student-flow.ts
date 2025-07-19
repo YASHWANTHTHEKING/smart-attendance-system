@@ -9,14 +9,13 @@
  */
 
 import { ai } from '@/ai/genkit';
-import type { Student } from '@/lib/types';
 import { z } from 'genkit';
 
 const StudentSchema = z.object({
   id: z.string(),
   name: z.string(),
-  rollNumber: z.string(),
-  classPeriodId: z.string(),
+  department: z.string(),
+  year: z.string(),
   photoDataUrl: z.string(),
 });
 

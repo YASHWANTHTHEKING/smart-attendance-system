@@ -8,8 +8,6 @@ function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T | ((val
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
-    // This effect runs only on the client, after the component has mounted.
-    // This prevents a mismatch between the server-rendered and client-rendered HTML.
     if (typeof window !== 'undefined') {
       try {
         const item = window.localStorage.getItem(key);
@@ -30,7 +28,6 @@ function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T | ((val
       return;
     }
     try {
-      // Allow value to be a function so we have same API as useState
       const valueToStore = value instanceof Function ? value(storedValue) : value;
       setStoredValue(valueToStore);
       window.localStorage.setItem(key, JSON.stringify(valueToStore));
