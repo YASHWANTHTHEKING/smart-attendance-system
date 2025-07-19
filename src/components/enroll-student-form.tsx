@@ -22,14 +22,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useClassPeriods, useStudents } from "@/hooks/use-store";
-import { generateStudentImage } from "@/ai/flows/generate-student-image";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2 } from "lucide-react";
+import { Camera, Loader2, User, RefreshCcw } from "lucide-react";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import Image from "next/image";
 
 const formSchema = z.object({
   name: z.string().min(2, "Student name must be at least 2 characters."),
   rollNumber: z.string().min(1, "Roll number is required."),
   classPeriodId: z.string({ required_error: "Please select a class." }),
+  photoDataUrl: z.string().min(1, "A photo is required."),
 });
 
 export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
@@ -37,44 +39,88 @@ export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
   const { classes, isLoaded } = useClassPeriods();
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [hasCameraPermission, setHasCameraPermission] = React.useState<boolean | null>(null);
+  const [capturedImage, setCapturedImage] = React.useState<string | null>(null);
+
+  const videoRef = React.useRef<HTMLVideoElement>(null);
+  const canvasRef = React.useRef<HTMLCanvasElement>(null);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       name: "",
       rollNumber: "",
+      photoDataUrl: "",
     },
   });
+
+  React.useEffect(() => {
+    const getCameraPermission = async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        setHasCameraPermission(true);
+
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+      } catch (error) {
+        console.error('Error accessing camera:', error);
+        setHasCameraPermission(false);
+        toast({
+          variant: 'destructive',
+          title: 'Camera Access Denied',
+          description: 'Please enable camera permissions in your browser settings.',
+        });
+      }
+    };
+
+    getCameraPermission();
+
+    return () => {
+      if (videoRef.current && videoRef.current.srcObject) {
+        const stream = videoRef.current.srcObject as MediaStream;
+        stream.getTracks().forEach(track => track.stop());
+      }
+    };
+  }, [toast]);
+
+  const handleCapture = () => {
+    if (!videoRef.current || !canvasRef.current) return;
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.drawImage(video, 0, 0, video.videoWidth, video.videoHeight);
+    const dataUri = canvas.toDataURL('image/jpeg');
+    setCapturedImage(dataUri);
+    form.setValue("photoDataUrl", dataUri);
+    // Stop video stream after capture
+    if (videoRef.current && videoRef.current.srcObject) {
+        const stream = videoRef.current.srcObject as MediaStream;
+        stream.getTracks().forEach(track => track.stop());
+    }
+  };
+
+  const handleRetake = () => {
+     setCapturedImage(null);
+     form.setValue("photoDataUrl", "");
+     if(videoRef.current){
+        navigator.mediaDevices.getUserMedia({ video: true })
+            .then(stream => {
+                if(videoRef.current) videoRef.current.srcObject = stream;
+            })
+            .catch(err => console.error(err));
+     }
+  }
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     setIsSubmitting(true);
     try {
-      const selectedClass = classes.find(c => c.id === values.classPeriodId);
-      if (!selectedClass) {
-        throw new Error("Selected class not found.");
-      }
-      
-      const { toast: toastPromise } = toast({
-        title: "Generating Student Image...",
-        description: "The AI is creating a profile picture. This may take a moment.",
-      });
+      addStudent(values);
 
-      const result = await generateStudentImage({
-        studentName: values.name,
-        className: selectedClass.name,
-      });
-
-      if (!result.studentImageDataUri) {
-        throw new Error("Failed to generate student image.");
-      }
-
-      addStudent({
-        ...values,
-        photoDataUrl: result.studentImageDataUri,
-      });
-
-      toastPromise.update({
-        id: toastPromise.id,
+      toast({
         title: "Student Enrolled!",
         description: `${values.name} has been successfully enrolled.`,
       });
@@ -94,8 +140,52 @@ export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
         <div className="space-y-4">
+           <div className="relative aspect-video w-full bg-muted rounded-md overflow-hidden flex items-center justify-center">
+                {capturedImage ? (
+                    <Image src={capturedImage} alt="Captured student photo" layout="fill" objectFit="contain" />
+                ) : (
+                    <>
+                        <video ref={videoRef} className="w-full h-full object-cover" autoPlay muted playsInline />
+                        <canvas ref={canvasRef} className="hidden" />
+                        {hasCameraPermission === false && (
+                            <div className="absolute inset-0 flex items-center justify-center bg-black/50">
+                                <Alert variant="destructive" className="w-auto">
+                                    <AlertTitle>Camera Required</AlertTitle>
+                                </Alert>
+                            </div>
+                        )}
+                         {hasCameraPermission === true && (
+                            <div className="absolute bottom-2 left-1/2 -translate-x-1/2">
+                                <Button type="button" size="icon" className="rounded-full h-12 w-12" onClick={handleCapture}>
+                                    <Camera />
+                                </Button>
+                            </div>
+                         )}
+                    </>
+                )}
+                 {capturedImage && (
+                     <div className="absolute bottom-2 left-1/2 -translate-x-1/2">
+                        <Button type="button" size="icon" className="rounded-full h-12 w-12" onClick={handleRetake}>
+                            <RefreshCcw />
+                        </Button>
+                    </div>
+                 )}
+           </div>
+            <FormField
+              control={form.control}
+              name="photoDataUrl"
+              render={({ field }) => (
+                <FormItem className="hidden">
+                  <FormControl>
+                    <Input {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
           <FormField
             control={form.control}
             name="name"
@@ -153,7 +243,7 @@ export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
             )}
           />
         </div>
-        <Button type="submit" className="w-full" disabled={isSubmitting}>
+        <Button type="submit" className="w-full" disabled={isSubmitting || !capturedImage}>
           {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {isSubmitting ? "Enrolling..." : "Enroll Student"}
         </Button>
