@@ -8,6 +8,8 @@ function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T | ((val
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
+    // This effect runs only on the client, after the component has mounted.
+    // This prevents a mismatch between the server-rendered and client-rendered HTML.
     if (typeof window !== 'undefined') {
       try {
         const item = window.localStorage.getItem(key);
@@ -15,7 +17,7 @@ function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T | ((val
           setStoredValue(JSON.parse(item));
         }
       } catch (error) {
-        console.error(error);
+        console.error(`Error reading localStorage key “${key}”:`, error);
       } finally {
         setIsLoaded(true);
       }
@@ -24,14 +26,16 @@ function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T | ((val
 
   const setValue = (value: T | ((val: T) => T)) => {
     if (typeof window === 'undefined') {
+      console.warn(`Tried to set localStorage key “${key}” even though window is not defined.`)
       return;
     }
     try {
+      // Allow value to be a function so we have same API as useState
       const valueToStore = value instanceof Function ? value(storedValue) : value;
       setStoredValue(valueToStore);
       window.localStorage.setItem(key, JSON.stringify(valueToStore));
     } catch (error) {
-      console.error(error);
+      console.error(`Error setting localStorage key “${key}”:`, error);
     }
   };
 
