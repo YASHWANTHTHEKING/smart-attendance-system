@@ -66,15 +66,17 @@ export function useStudents() {
 export function useAttendance() {
   const [attendance, setAttendance, isLoaded] = useLocalStorage<AttendanceRecord[]>('attendance', []);
 
-  const addAttendanceRecord = useCallback((newRecord: Omit<AttendanceRecord, 'id'>) => {
+  const addAttendanceRecord = useCallback((newRecord: Omit<AttendanceRecord, 'id' | 'timestamp'>) => {
     setAttendance(prev => {
-      const existingRecordIndex = prev.findIndex(r => r.studentId === newRecord.studentId && r.date === newRecord.date && r.classPeriodId === newRecord.classPeriodId);
+      const recordWithTimestamp = { ...newRecord, timestamp: Date.now() };
+      const existingRecordIndex = prev.findIndex(r => r.studentId === recordWithTimestamp.studentId && r.date === recordWithTimestamp.date && r.classPeriodId === recordWithTimestamp.classPeriodId);
+      
       if (existingRecordIndex > -1) {
         const updatedAttendance = [...prev];
-        updatedAttendance[existingRecordIndex] = { ...updatedAttendance[existingRecordIndex], ...newRecord, id: updatedAttendance[existingRecordIndex].id };
+        updatedAttendance[existingRecordIndex] = { ...updatedAttendance[existingRecordIndex], status: recordWithTimestamp.status, timestamp: recordWithTimestamp.timestamp };
         return updatedAttendance;
       }
-      return [...prev, { ...newRecord, id: crypto.randomUUID() }];
+      return [...prev, { ...recordWithTimestamp, id: crypto.randomUUID() }];
     });
   }, [setAttendance]);
   
