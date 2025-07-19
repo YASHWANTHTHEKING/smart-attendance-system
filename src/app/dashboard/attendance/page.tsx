@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/select';
 import { useClassPeriods, useStudents, useAttendance } from '@/hooks/use-store';
 import { Button } from '@/components/ui/button';
-import { Camera, Check, Loader2, User, X } from 'lucide-react';
+import { Camera, Check, Loader2, User, Users, X } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { recognizeStudent } from '@/ai/flows/recognize-student-flow';
@@ -30,7 +30,7 @@ export default function AttendancePage() {
   const [selectedClassId, setSelectedClassId] = React.useState<string | null>(null);
   const [hasCameraPermission, setHasCameraPermission] = React.useState<boolean | null>(null);
   const [isRecognizing, setIsRecognizing] = React.useState(false);
-  const [recognizedStudent, setRecognizedStudent] = React.useState<Student | null>(null);
+  const [recognizedStudents, setRecognizedStudents] = React.useState<Student[]>([]);
 
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
@@ -81,7 +81,7 @@ export default function AttendancePage() {
   const handleRecognize = async () => {
     if (!videoRef.current || !canvasRef.current) return;
     setIsRecognizing(true);
-    setRecognizedStudent(null);
+    setRecognizedStudents([]);
 
     const video = videoRef.current;
     const canvas = canvasRef.current;
@@ -99,19 +99,20 @@ export default function AttendancePage() {
         students: studentsInClass,
       });
 
-      if (result.studentId) {
-        const student = students.find(s => s.id === result.studentId);
-        if (student) {
-          setRecognizedStudent(student);
+      if (result.studentIds && result.studentIds.length > 0) {
+        const foundStudents = result.studentIds.map(id => students.find(s => s.id === id)).filter((s): s is Student => !!s);
+        
+        if (foundStudents.length > 0) {
+          setRecognizedStudents(foundStudents);
           toast({
-            title: 'Student Recognized',
-            description: `${student.name} identified.`,
+            title: 'Students Recognized',
+            description: `${foundStudents.length} student(s) identified.`,
           });
         } else {
-           toast({ variant: "destructive", title: 'Recognition Failed', description: 'Could not find a match.' });
+           toast({ variant: "destructive", title: 'Recognition Failed', description: 'Could not find a match for the detected students.' });
         }
       } else {
-        toast({ variant: "destructive", title: 'Recognition Failed', description: 'Could not find a match.' });
+        toast({ variant: "destructive", title: 'Recognition Failed', description: 'Could not find any students in the image.' });
       }
     } catch (error) {
       console.error(error);
@@ -125,22 +126,26 @@ export default function AttendancePage() {
     }
   };
 
-  const handleMarkAttendance = (status: 'present' | 'absent') => {
-    if (!recognizedStudent || !selectedClassId) return;
+  const handleMarkAttendance = (studentId: string, status: 'present' | 'absent') => {
+    if (!selectedClassId) return;
 
     addAttendanceRecord({
-      studentId: recognizedStudent.id,
+      studentId: studentId,
       classPeriodId: selectedClassId,
       date: today,
       status,
     });
     
-    toast({
-        title: "Attendance Marked",
-        description: `${recognizedStudent.name} marked as ${status}.`
-    });
+    const student = students.find(s => s.id === studentId);
+    if(student) {
+        toast({
+            title: "Attendance Marked",
+            description: `${student.name} marked as ${status}.`
+        });
+    }
 
-    setRecognizedStudent(null);
+    // Remove the student from the recognized list after marking
+    setRecognizedStudents(prev => prev.filter(s => s.id !== studentId));
   }
   
   const getStudentStatus = (studentId: string) => {
@@ -160,7 +165,7 @@ export default function AttendancePage() {
             <CardTitle>Attendance Camera</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Select onValueChange={setSelectedClassId} disabled={!classesLoaded || !studentsLoaded}>
+            <Select onValueChange={(value) => { setSelectedClassId(value); setRecognizedStudents([]); }} disabled={!classesLoaded || !studentsLoaded}>
               <SelectTrigger>
                 <SelectValue placeholder="Select a class..." />
               </SelectTrigger>
@@ -192,24 +197,38 @@ export default function AttendancePage() {
             
             <Button onClick={handleRecognize} disabled={!selectedClassId || !hasCameraPermission || isRecognizing} className="w-full">
               {isRecognizing ? <Loader2 className="animate-spin" /> : <Camera />}
-              <span>{isRecognizing ? 'Recognizing...' : 'Recognize Student'}</span>
+              <span>{isRecognizing ? 'Recognizing...' : 'Recognize Students'}</span>
             </Button>
             
-            {recognizedStudent && (
-                 <Card className="p-4 flex flex-col items-center space-y-4">
-                    <Image src={recognizedStudent.photoDataUrl} alt={recognizedStudent.name} width={80} height={80} className="rounded-full" />
-                    <div className="text-center">
-                        <p className="font-bold text-lg">{recognizedStudent.name}</p>
-                        <p className="text-sm text-muted-foreground">Roll: {recognizedStudent.rollNumber}</p>
-                    </div>
-                    <div className="flex gap-4 w-full">
-                        <Button className="w-full" onClick={() => handleMarkAttendance('present')}>
-                            <Check /> Present
-                        </Button>
-                        <Button variant="destructive" className="w-full" onClick={() => handleMarkAttendance('absent')}>
-                            <X /> Absent
-                        </Button>
-                    </div>
+            {recognizedStudents.length > 0 && (
+                 <Card>
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2 text-lg">
+                            <Users />
+                            Recognized Students ({recognizedStudents.length})
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-3 max-h-60 overflow-y-auto">
+                        {recognizedStudents.map(student => (
+                            <div key={student.id} className="flex items-center justify-between p-3 rounded-lg border bg-card">
+                                <div className="flex items-center gap-3">
+                                    <Image src={student.photoDataUrl} alt={student.name} width={40} height={40} className="rounded-full" />
+                                    <div>
+                                        <p className="font-bold">{student.name}</p>
+                                        <p className="text-sm text-muted-foreground">Roll: {student.rollNumber}</p>
+                                    </div>
+                                </div>
+                                <div className="flex gap-2">
+                                    <Button size="icon" className="h-9 w-9 bg-green-500 hover:bg-green-600" onClick={() => handleMarkAttendance(student.id, 'present')}>
+                                        <Check className="h-5 w-5" />
+                                    </Button>
+                                    <Button size="icon" variant="destructive" className="h-9 w-9" onClick={() => handleMarkAttendance(student.id, 'absent')}>
+                                        <X className="h-5 w-5" />
+                                    </Button>
+                                </div>
+                            </div>
+                        ))}
+                    </CardContent>
                 </Card>
             )}
 

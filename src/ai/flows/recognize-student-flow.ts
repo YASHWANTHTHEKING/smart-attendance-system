@@ -1,7 +1,7 @@
 'use server';
 
 /**
- * @fileOverview An AI agent for recognizing a student from a captured image against a class roster.
+ * @fileOverview An AI agent for recognizing one or more students from a captured image against a class roster.
  *
  * - recognizeStudent - A function that handles the student recognition process.
  * - RecognizeStudentInput - The input type for the recognizeStudent function.
@@ -24,14 +24,14 @@ const RecognizeStudentInputSchema = z.object({
   capturedImageDataUri: z
     .string()
     .describe(
-      "A photo of a student captured from the camera, as a data URI that must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'."
+      "A photo of one or more students captured from the camera, as a data URI that must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'"
     ),
   students: z.array(StudentSchema).describe("The list of students in the class to compare against."),
 });
 export type RecognizeStudentInput = z.infer<typeof RecognizeStudentInputSchema>;
 
 const RecognizeStudentOutputSchema = z.object({
-  studentId: z.string().optional().describe('The ID of the recognized student, if any.'),
+  studentIds: z.array(z.string()).describe('The IDs of all recognized students in the image.'),
 });
 export type RecognizeStudentOutput = z.infer<typeof RecognizeStudentOutputSchema>;
 
@@ -43,7 +43,7 @@ const prompt = ai.definePrompt({
   name: 'recognizeStudentPrompt',
   input: { schema: RecognizeStudentInputSchema },
   output: { schema: RecognizeStudentOutputSchema },
-  prompt: `You are a highly accurate face recognition system. Your task is to identify a student from a newly captured photo by comparing it against a list of enrolled students' photos.
+  prompt: `You are a highly accurate face recognition system. Your task is to identify all students from a newly captured photo by comparing it against a list of enrolled students' photos.
 
 Analyze the captured image provided in the prompt.
 {{media url=capturedImageDataUri}}
@@ -56,7 +56,7 @@ Now, compare it against the following enrolled students:
 ---
 {{/each}}
 
-Based on your comparison, determine which enrolled student is in the captured image. Respond with the corresponding Student ID. If there is no confident match, or if the captured image is not a clear face, do not return a studentId.`,
+Based on your comparison, determine which enrolled students are in the captured image. Respond with a list of all corresponding Student IDs. If there are no confident matches, or if the captured image does not contain any clear faces, return an empty list for studentIds.`,
 });
 
 const recognizeStudentFlow = ai.defineFlow(
@@ -67,7 +67,7 @@ const recognizeStudentFlow = ai.defineFlow(
   },
   async (input) => {
     if (input.students.length === 0) {
-      return { studentId: undefined };
+      return { studentIds: [] };
     }
     const { output } = await prompt(input);
     return output!;
