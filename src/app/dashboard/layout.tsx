@@ -55,7 +55,7 @@ export default function DashboardLayout({
         <SidebarMenu className="flex-1">
           {navItems.map((item) => (
             <SidebarMenuItem key={item.href}>
-              <Link href={item.href} legacyBehavior passHref>
+              <Link href={item.href}>
                 <SidebarMenuButton
                   isActive={pathname === item.href}
                   tooltip={item.label}
@@ -80,7 +80,7 @@ export default function DashboardLayout({
               </span>
             </div>
           </div>
-          <Link href="/" legacyBehavior passHref>
+          <Link href="/">
             <Button variant="ghost" className="w-full justify-start gap-2">
               <LogOut />
               <span>Logout</span>
