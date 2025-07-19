@@ -31,6 +31,7 @@ export default function AttendancePage() {
   const [hasCameraPermission, setHasCameraPermission] = React.useState<boolean | null>(null);
   const [isRecognizing, setIsRecognizing] = React.useState(false);
   const [recognizedStudents, setRecognizedStudents] = React.useState<Student[]>([]);
+  const [isVideoReady, setIsVideoReady] = React.useState(false);
 
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
@@ -39,13 +40,15 @@ export default function AttendancePage() {
 
   React.useEffect(() => {
     async function getCameraPermission() {
-      // Camera permission is now requested as soon as the page loads, if not already granted.
-      if (hasCameraPermission === null) {
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ video: true });
           setHasCameraPermission(true);
           if (videoRef.current) {
             videoRef.current.srcObject = stream;
+            videoRef.current.onloadedmetadata = () => {
+              setIsVideoReady(true);
+            };
           }
         } catch (error) {
           console.error('Error accessing camera:', error);
@@ -56,6 +59,13 @@ export default function AttendancePage() {
             description: 'Please enable camera permissions in your browser settings.',
           });
         }
+      } else {
+        setHasCameraPermission(false);
+        toast({
+            variant: 'destructive',
+            title: 'Camera Not Supported',
+            description: 'Your browser does not support camera access.',
+          });
       }
     }
     getCameraPermission();
@@ -67,20 +77,25 @@ export default function AttendancePage() {
         stream.getTracks().forEach(track => track.stop());
       }
     };
-  }, [hasCameraPermission, toast]);
+  }, [toast]);
 
   const allStudents = useStudents().students;
 
   const attendanceForToday = React.useMemo(() => {
-    // Note: We need a way to filter attendance if needed. For now, it gets all records for the day.
-    // This part might need refactoring depending on future requirements (e.g., showing attendance for a specific class).
     if (!selectedClassId) return [];
     return getAttendanceByClassAndDate(selectedClassId, today);
   }, [selectedClassId, today, getAttendanceByClassAndDate]);
 
 
   const handleRecognize = async () => {
-    if (!videoRef.current || !canvasRef.current) return;
+    if (!videoRef.current || !canvasRef.current || !isVideoReady) {
+        toast({
+            variant: 'destructive',
+            title: 'Camera Not Ready',
+            description: 'Please wait for the camera to initialize.',
+        });
+        return;
+    }
     setIsRecognizing(true);
     setRecognizedStudents([]);
 
@@ -89,9 +104,12 @@ export default function AttendancePage() {
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     const context = canvas.getContext('2d');
-    if (!context) return;
+    if (!context) {
+        setIsRecognizing(false);
+        return;
+    };
+    
     context.drawImage(video, 0, 0, video.videoWidth, video.videoHeight);
-
     const capturedImageDataUri = canvas.toDataURL('image/jpeg');
 
     try {
@@ -128,7 +146,6 @@ export default function AttendancePage() {
   };
 
   const handleMarkAttendance = (studentId: string, status: 'present' | 'absent') => {
-    // We are using a placeholder classId. This might need to be adjusted based on your logic.
     const classIdForRecord = selectedClassId ?? 'default-class';
 
     addAttendanceRecord({
@@ -168,7 +185,7 @@ export default function AttendancePage() {
           </CardHeader>
           <CardContent className="space-y-4">
              <div className="relative">
-                <video ref={videoRef} className="w-full aspect-video rounded-md bg-muted" autoPlay muted playsInline />
+                <video ref={videoRef} className="w-full aspect-video rounded-md bg-muted border" autoPlay muted playsInline />
                 <canvas ref={canvasRef} className="hidden" />
                  {hasCameraPermission === false && (
                     <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-md">
@@ -182,7 +199,7 @@ export default function AttendancePage() {
                  )}
               </div>
             
-            <Button onClick={handleRecognize} disabled={!hasCameraPermission || isRecognizing || !studentsLoaded} className="w-full">
+            <Button onClick={handleRecognize} disabled={!hasCameraPermission || isRecognizing || !studentsLoaded || !isVideoReady} className="w-full">
               {isRecognizing ? <Loader2 className="animate-spin" /> : <Camera />}
               <span>{isRecognizing ? 'Recognizing...' : 'Recognize Students'}</span>
             </Button>
@@ -239,7 +256,6 @@ export default function AttendancePage() {
                         <p className="text-xs text-muted-foreground">{student.department} - {student.year}</p>
                       </div>
                     </div>
-                    {/* The attendance status display logic needs to be revisited as it was tied to a selected class */}
                   </div>
                 )) : (
                     <p className="text-muted-foreground text-center py-4">No students enrolled in the system.</p>

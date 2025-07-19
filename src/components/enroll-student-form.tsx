@@ -17,14 +17,14 @@ import { Input } from "@/components/ui/input";
 import { useStudents } from "@/hooks/use-store";
 import { useToast } from "@/hooks/use-toast";
 import { Camera, Loader2, RefreshCcw } from "lucide-react";
-import { Alert, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import Image from "next/image";
 
 const formSchema = z.object({
   name: z.string().min(2, "Student name must be at least 2 characters."),
   department: z.string().min(2, "Department is required."),
   year: z.string().min(1, "Year is required."),
-  photoDataUrl: z.string().min(1, "A photo is required."),
+  photoDataUrl: z.string().url("A photo is required."),
 });
 
 export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
@@ -33,6 +33,7 @@ export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [hasCameraPermission, setHasCameraPermission] = React.useState<boolean | null>(null);
   const [capturedImage, setCapturedImage] = React.useState<string | null>(null);
+  const [isVideoReady, setIsVideoReady] = React.useState(false);
 
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
@@ -47,14 +48,17 @@ export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
     },
   });
 
-  React.useEffect(() => {
-    const getCameraPermission = async () => {
+  const getCameraPermission = React.useCallback(async () => {
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ video: true });
         setHasCameraPermission(true);
 
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
+          videoRef.current.onloadedmetadata = () => {
+            setIsVideoReady(true);
+          };
         }
       } catch (error) {
         console.error('Error accessing camera:', error);
@@ -65,9 +69,20 @@ export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
           description: 'Please enable camera permissions in your browser settings.',
         });
       }
-    };
+    } else {
+        setHasCameraPermission(false);
+        toast({
+            variant: 'destructive',
+            title: 'Camera Not Supported',
+            description: 'Your browser does not support camera access.',
+          });
+    }
+  }, [toast]);
 
-    getCameraPermission();
+  React.useEffect(() => {
+    if (!capturedImage) {
+        getCameraPermission();
+    }
 
     return () => {
       if (videoRef.current && videoRef.current.srcObject) {
@@ -75,20 +90,29 @@ export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
         stream.getTracks().forEach(track => track.stop());
       }
     };
-  }, [toast]);
+  }, [getCameraPermission, capturedImage]);
 
   const handleCapture = () => {
-    if (!videoRef.current || !canvasRef.current) return;
+    if (!videoRef.current || !canvasRef.current || !isVideoReady) {
+        toast({
+            variant: "destructive",
+            title: "Camera not ready",
+            description: "Please wait for the video feed to start.",
+        });
+        return;
+    }
     const video = videoRef.current;
     const canvas = canvasRef.current;
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     const context = canvas.getContext('2d');
     if (!context) return;
+
     context.drawImage(video, 0, 0, video.videoWidth, video.videoHeight);
     const dataUri = canvas.toDataURL('image/jpeg');
     setCapturedImage(dataUri);
-    form.setValue("photoDataUrl", dataUri);
+    form.setValue("photoDataUrl", dataUri, { shouldValidate: true });
+
     // Stop video stream after capture
     if (videoRef.current && videoRef.current.srcObject) {
         const stream = videoRef.current.srcObject as MediaStream;
@@ -99,13 +123,8 @@ export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
   const handleRetake = () => {
      setCapturedImage(null);
      form.setValue("photoDataUrl", "");
-     if(videoRef.current){
-        navigator.mediaDevices.getUserMedia({ video: true })
-            .then(stream => {
-                if(videoRef.current) videoRef.current.srcObject = stream;
-            })
-            .catch(err => console.error(err));
-     }
+     setIsVideoReady(false);
+     getCameraPermission();
   }
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
@@ -134,8 +153,7 @@ export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-        <div className="space-y-4">
-           <div className="relative aspect-video w-full bg-muted rounded-md overflow-hidden flex items-center justify-center">
+           <div className="relative aspect-video w-full bg-muted rounded-md overflow-hidden flex items-center justify-center border">
                 {capturedImage ? (
                     <Image src={capturedImage} alt="Captured student photo" layout="fill" objectFit="contain" />
                 ) : (
@@ -143,38 +161,40 @@ export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
                         <video ref={videoRef} className="w-full h-full object-cover" autoPlay muted playsInline />
                         <canvas ref={canvasRef} className="hidden" />
                         {hasCameraPermission === false && (
-                            <div className="absolute inset-0 flex items-center justify-center bg-black/50">
+                            <div className="absolute inset-0 flex items-center justify-center bg-black/50 p-4">
                                 <Alert variant="destructive" className="w-auto">
                                     <AlertTitle>Camera Required</AlertTitle>
+                                    <AlertDescription>Enable camera access to continue.</AlertDescription>
                                 </Alert>
                             </div>
                         )}
-                         {hasCameraPermission === true && (
-                            <div className="absolute bottom-2 left-1/2 -translate-x-1/2">
-                                <Button type="button" size="icon" className="rounded-full h-12 w-12" onClick={handleCapture}>
-                                    <Camera />
-                                </Button>
-                            </div>
-                         )}
                     </>
                 )}
-                 {capturedImage && (
-                     <div className="absolute bottom-2 left-1/2 -translate-x-1/2">
-                        <Button type="button" size="icon" className="rounded-full h-12 w-12" onClick={handleRetake}>
-                            <RefreshCcw />
-                        </Button>
-                    </div>
-                 )}
            </div>
+           
+           <div className="flex justify-center">
+             {!capturedImage ? (
+                <Button type="button" size="lg" onClick={handleCapture} disabled={!hasCameraPermission || !isVideoReady}>
+                    <Camera className="mr-2" />
+                    Capture Photo
+                </Button>
+             ) : (
+                <Button type="button" size="lg" variant="outline" onClick={handleRetake}>
+                    <RefreshCcw className="mr-2"/>
+                    Retake Photo
+                </Button>
+             )}
+           </div>
+           
             <FormField
               control={form.control}
               name="photoDataUrl"
               render={({ field }) => (
-                <FormItem className="hidden">
+                <FormItem className="h-0">
                   <FormControl>
-                    <Input {...field} />
+                    <Input type="hidden" {...field} />
                   </FormControl>
-                  <FormMessage />
+                  <FormMessage className="text-center"/>
                 </FormItem>
               )}
             />
@@ -218,7 +238,7 @@ export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
               </FormItem>
             )}
           />
-        </div>
+       
         <Button type="submit" className="w-full" disabled={isSubmitting || !capturedImage}>
           {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {isSubmitting ? "Enrolling..." : "Enroll Student"}
