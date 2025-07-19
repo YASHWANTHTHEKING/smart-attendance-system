@@ -16,6 +16,8 @@ import { useAttendance, useStudents, useClassPeriods } from "@/hooks/use-store";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from '@/components/ui/skeleton';
 import { format } from 'date-fns';
+import { Button } from '@/components/ui/button';
+import { FileDown } from 'lucide-react';
 
 export default function ReportsPage() {
   const { attendance, isLoaded: attendanceLoaded } = useAttendance();
@@ -46,12 +48,47 @@ export default function ReportsPage() {
     }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   }, [attendance, getStudentInfo, getClassName]);
 
+  const handleDownloadCSV = () => {
+    if (!enrichedAttendance.length) return;
+
+    const headers = ['Student Name', 'Date', 'Class', 'Status'];
+    const csvContent = [
+      headers.join(','),
+      ...enrichedAttendance.map(record => 
+        [
+          `"${record.studentName}"`,
+          record.formattedDate,
+          record.className,
+          record.status
+        ].join(',')
+      )
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    if (link.href) {
+      link.href = URL.createObjectURL(blob);
+    }
+    link.style.visibility = 'hidden';
+    link.download = `attendance-report-${format(new Date(), 'yyyy-MM-dd')}.csv`;
+    
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+
   return (
     <>
       <PageHeader
         title="Attendance Reports"
         description="View and export attendance logs."
-      />
+      >
+        <Button onClick={handleDownloadCSV} disabled={!isDataLoaded || enrichedAttendance.length === 0}>
+          <FileDown className="mr-2" />
+          Download CSV
+        </Button>
+      </PageHeader>
       <Card>
         <CardHeader>
           <CardTitle>Attendance Log</CardTitle>
