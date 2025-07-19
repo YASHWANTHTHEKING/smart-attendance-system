@@ -53,7 +53,7 @@ export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
         throw new Error("Selected class not found.");
       }
       
-      toast({
+      const { toast: toastPromise } = toast({
         title: "Generating Student Image...",
         description: "The AI is creating a profile picture. This may take a moment.",
       });
@@ -72,7 +72,8 @@ export function EnrollStudentForm({ onFinished }: { onFinished: () => void }) {
         photoDataUrl: result.studentImageDataUri,
       });
 
-      toast({
+      toastPromise.update({
+        id: toastPromise.id,
         title: "Student Enrolled!",
         description: `${values.name} has been successfully enrolled.`,
       });

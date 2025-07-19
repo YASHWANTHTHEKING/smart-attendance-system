@@ -1,44 +1,45 @@
 "use client";
 
 import { useState, useEffect, useCallback } from 'react';
-import type { ClassPeriod, Student } from '@/lib/types';
+import type { ClassPeriod, Student, AttendanceRecord } from '@/lib/types';
 
-function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T | ((val: T) => T)) => void] {
-  const [storedValue, setStoredValue] = useState<T>(() => {
-    if (typeof window === 'undefined') {
-      return initialValue;
+function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T | ((val: T) => T)) => void, boolean] {
+  const [storedValue, setStoredValue] = useState<T>(initialValue);
+  const [isLoaded, setIsLoaded] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const item = window.localStorage.getItem(key);
+        if (item) {
+          setStoredValue(JSON.parse(item));
+        }
+      } catch (error) {
+        console.error(error);
+      } finally {
+        setIsLoaded(true);
+      }
     }
-    try {
-      const item = window.localStorage.getItem(key);
-      return item ? JSON.parse(item) : initialValue;
-    } catch (error) {
-      console.error(error);
-      return initialValue;
-    }
-  });
+  }, [key]);
 
   const setValue = (value: T | ((val: T) => T)) => {
+    if (typeof window === 'undefined') {
+      return;
+    }
     try {
       const valueToStore = value instanceof Function ? value(storedValue) : value;
       setStoredValue(valueToStore);
-      if (typeof window !== 'undefined') {
-        window.localStorage.setItem(key, JSON.stringify(valueToStore));
-      }
+      window.localStorage.setItem(key, JSON.stringify(valueToStore));
     } catch (error) {
       console.error(error);
     }
   };
 
-  return [storedValue, setValue];
+  return [storedValue, setValue, isLoaded];
 }
 
 export function useClassPeriods() {
-  const [classes, setClasses] = useLocalStorage<ClassPeriod[]>('classPeriods', []);
-  const [isLoaded, setIsLoaded] = useState(false);
-
-  useEffect(() => {
-    setIsLoaded(true);
-  }, []);
+  const [classes, setClasses, isLoaded] = useLocalStorage<ClassPeriod[]>('classPeriods', []);
 
   const addClass = useCallback((newClass: Omit<ClassPeriod, 'id'>) => {
     setClasses(prev => [...prev, { ...newClass, id: crypto.randomUUID() }]);
@@ -52,16 +53,33 @@ export function useClassPeriods() {
 }
 
 export function useStudents() {
-  const [students, setStudents] = useLocalStorage<Student[]>('students', []);
-  const [isLoaded, setIsLoaded] = useState(false);
-
-  useEffect(() => {
-    setIsLoaded(true);
-  }, []);
+  const [students, setStudents, isLoaded] = useLocalStorage<Student[]>('students', []);
 
   const addStudent = useCallback((newStudent: Omit<Student, 'id'>) => {
     setStudents(prev => [...prev, { ...newStudent, id: crypto.randomUUID() }]);
   }, [setStudents]);
 
   return { students, addStudent, isLoaded };
+}
+
+export function useAttendance() {
+  const [attendance, setAttendance, isLoaded] = useLocalStorage<AttendanceRecord[]>('attendance', []);
+
+  const addAttendanceRecord = useCallback((newRecord: Omit<AttendanceRecord, 'id'>) => {
+    setAttendance(prev => {
+      const existingRecordIndex = prev.findIndex(r => r.studentId === newRecord.studentId && r.date === newRecord.date && r.classPeriodId === newRecord.classPeriodId);
+      if (existingRecordIndex > -1) {
+        const updatedAttendance = [...prev];
+        updatedAttendance[existingRecordIndex] = { ...updatedAttendance[existingRecordIndex], ...newRecord, id: updatedAttendance[existingRecordIndex].id };
+        return updatedAttendance;
+      }
+      return [...prev, { ...newRecord, id: crypto.randomUUID() }];
+    });
+  }, [setAttendance]);
+  
+  const getAttendanceByClassAndDate = useCallback((classPeriodId: string, date: string) => {
+    return attendance.filter(r => r.classPeriodId === classPeriodId && r.date === date);
+  }, [attendance]);
+
+  return { attendance, addAttendanceRecord, getAttendanceByClassAndDate, isLoaded };
 }
